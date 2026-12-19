@@ -60,7 +60,7 @@ ENTITY_DESCRIPTIONS = [
         name="Manual Fan Speed",
         icon="mdi:fan",
         options=["Low", "Medium", "High"],
-        value_fn=lambda data: FAN_CIRCULATE_SPEED_TO_STR[data.fan_circulate_speed],
+        value_fn=lambda data: FAN_CIRCULATE_SPEED_TO_STR.get(data.fan_circulate_speed),
         change_fn=_handle_fan_speed_change,
     ),
 ]
