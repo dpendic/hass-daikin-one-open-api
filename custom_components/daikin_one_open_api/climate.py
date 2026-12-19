@@ -16,8 +16,6 @@ from .api_types import EquipmentStatus, FanCirculateSchedule, ThermostatMode
 from .entity import DaikinOneOpenApiEntity
 
 if TYPE_CHECKING:
-    from enum import IntFlag
-
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -71,9 +69,15 @@ class DaikinOneOpenApiClimate(DaikinOneOpenApiEntity, ClimateEntity):
         )
 
     @property
-    def supported_features(self) -> IntFlag:
+    def supported_features(self) -> ClimateEntityFeature:
         """Get supported features."""
-        supported_features = ClimateEntityFeature.FAN_MODE
+        supported_features = ClimateEntityFeature(0)
+
+        if (
+            self.coordinator.data.fan_circulate is not None
+            and self.coordinator.data.fan_circulate_speed is not None
+        ):
+            supported_features |= ClimateEntityFeature.FAN_MODE
 
         if self.coordinator.data.mode in (
             ThermostatMode.COOL,
@@ -95,11 +99,28 @@ class DaikinOneOpenApiClimate(DaikinOneOpenApiEntity, ClimateEntity):
     @property
     def max_temp(self) -> float | None:
         """Get max temperature."""
+        if self.coordinator.data.mode in (
+            ThermostatMode.HEAT,
+            ThermostatMode.EMERGENCY_HEAT,
+        ):
+            # If heating, we need to pad by the setpoint delta.
+            return (
+                self.coordinator.data.setpoint_maximum
+                - self.coordinator.data.setpoint_delta
+            )
+
         return self.coordinator.data.setpoint_maximum
 
     @property
     def min_temp(self) -> float | None:
         """Get min temperature."""
+        if self.coordinator.data.mode == ThermostatMode.COOL:
+            # If cooling, we need to pad by the setpoint delta.
+            return (
+                self.coordinator.data.setpoint_minimum
+                + self.coordinator.data.setpoint_delta
+            )
+
         return self.coordinator.data.setpoint_minimum
 
     @property
@@ -110,6 +131,8 @@ class DaikinOneOpenApiClimate(DaikinOneOpenApiEntity, ClimateEntity):
     @property
     def fan_mode(self) -> str | None:
         """Get current fan mode."""
+        if self.coordinator.data.fan_circulate is None:
+            return None
         if self.coordinator.data.fan_circulate == FanCirculateSchedule.OFF:
             return FAN_AUTO
         if self.coordinator.data.fan_circulate == FanCirculateSchedule.ALWAYS_ON:
@@ -238,6 +261,7 @@ class DaikinOneOpenApiClimate(DaikinOneOpenApiEntity, ClimateEntity):
                 heat_setpoint=kwargs["target_temp_low"],
                 cool_setpoint=kwargs["target_temp_high"],
             )
+            return
 
         msg = "Bad state."
         raise RuntimeError(msg)
